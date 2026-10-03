@@ -1,5 +1,5 @@
 <template>
-  <component :is="'h' + level" class="pt-8"> <!-- TODO noch richtig stylen -->
+  <component :is="'h' + level" class="pt-8"> <!-- TODO noch richtig stylen :) -->
     <slot />
   </component>
 </template>
