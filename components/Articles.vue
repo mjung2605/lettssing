@@ -58,7 +58,25 @@
 
 <script setup>
 
-    const { data: posts } = await useFetch('/api/posts'); // id, created_at, title, text, teaser_img, img[]
+    const props = defineProps({
+        limit: {
+            type: Number,
+            default: null
+        },
+        skip: {
+            type: Number,
+            default: 0
+        }
+    });
 
+    const { data: rawPosts } = await useFetch('/api/posts'); // id, created_at, title, text, teaser_img, img[]
+
+    const posts = computed(() => {
+        const sorted = [...(rawPosts.value ?? [])].sort(
+            (a, b) => new Date(b.created_at) - new Date(a.created_at)
+        );
+        const sliced = sorted.slice(props.skip);
+        return props.limit ? sliced.slice(0, props.limit) : sliced;
+    });
 
 </script>

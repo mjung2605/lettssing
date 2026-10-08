@@ -14,6 +14,8 @@ export default defineEventHandler(async () => {
         console.error('Das Getten hat in der Server Route nicht funktioniert: ', error);
     }
 
+    
+
     return data;
 
 })

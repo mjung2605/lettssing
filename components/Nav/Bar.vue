@@ -18,6 +18,7 @@
                 <!-- Navigation -->
                 <Button to="/" text="Home" />
                 <Button to="/ueber_uns" text="Über uns" />
+                <Button to="/archiv" text="Archiv" />
                 <Button to="/foerderung" text="Förderung" />
                 <Button to="/kontakt" text="Kontakt" />
                 
