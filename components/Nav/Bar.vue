@@ -101,6 +101,7 @@
     const navItems = [
         { label: 'Home', to: '/' },
         { label: 'Über uns', to: '/ueber_uns' },
+        { label: 'Archiv', to: '/archiv' },
         { label: 'Förderung', to: '/foerderung' },
         { label: 'Kontakt', to: '/kontakt' },
     ]
