@@ -1,5 +1,5 @@
 <template>
 
     <Carousel />
-    <Articles :limit="1" />    
+    <Articles :limit="2" />    
 </template>
