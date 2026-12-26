@@ -20,7 +20,7 @@
             :key="post.id"
             cols="12" class="pb-8">
                 <v-lazy>
-                    <v-sheet class="d-flex flex-column flex-md-row ga-md-4 justify-center pa-4" color="transparent">
+                    <v-sheet class="d-flex flex-column flex-md-row ga-md-4 justify-center pa-4 pl-0" color="transparent">
                         <v-img cover :src="post.teaser_img" class="article-teaser-img" alt="Bild von Veranstaltungs-Poster"></v-img>
                         <v-container class="d-flex flex-column ga-4 align-start pa-0 pa-md-4">
                             <h2>{{ post.title }}</h2>
@@ -66,17 +66,51 @@
         skip: {
             type: Number,
             default: 0
+        },
+        archived: {
+            type: Boolean,
+            default: false
         }
     });
 
     const { data: rawPosts } = await useFetch('/api/posts'); // id, created_at, title, text, teaser_img, img[]
+    const today = ref(getBerlinDate())
+    let archiveDateTimer
 
     const posts = computed(() => {
         const sorted = [...(rawPosts.value ?? [])].sort(
             (a, b) => new Date(b.created_at) - new Date(a.created_at)
         );
-        const sliced = sorted.slice(props.skip);
+        const categorized = sorted.filter((post, index) => {
+            const eventDate = typeof post.event_date === 'string' ? post.event_date.slice(0, 10) : ''
+            if (!eventDate) {
+                // Keep the existing homepage/archive split for older posts without a date.
+                return props.archived ? index >= 1 : index < 2
+            }
+            const hasExpired = eventDate < today.value
+            return props.archived === hasExpired
+        })
+        const sliced = categorized.slice(props.skip);
         return props.limit ? sliced.slice(0, props.limit) : sliced;
     });
+
+    onMounted(() => {
+        archiveDateTimer = setInterval(() => {
+            today.value = getBerlinDate()
+        }, 60_000)
+    })
+
+    onUnmounted(() => clearInterval(archiveDateTimer))
+
+    function getBerlinDate() {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Europe/Berlin',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).formatToParts(new Date())
+        const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+        return `${values.year}-${values.month}-${values.day}`
+    }
 
 </script>

@@ -35,9 +35,15 @@
         <p class="pt-4">Hi! Das hier ist das "Kontrollzentrum" der Lett's Sing-Webseite. Hier kannst du neue Blog-Artikel erstellen oder alte Artikel aktualisieren oder löschen.</p>
  
 
-        <v-alert v-if="feedback" class="mt-4" :type="feedbackType" role="status">
+        <v-snackbar
+            v-model="feedbackSnackbarOpen"
+            :color="feedbackType"
+            :timeout="5000"
+            location="top"
+            role="status"
+        >
             {{ feedback }}
-        </v-alert>
+        </v-snackbar>
 
         <h2 class="pt-12">Neuen Blog-Artikel erstellen</h2>
         <p class="pt-4">Hier wählst du zunächst einen passenden <b>Titel</b> für den Artikel und schreibst dann in der <b>Beschreibung</b> auf, was passiert ist, was ihr gemacht habt, wie viel Spaß es gemacht hat...
@@ -69,20 +75,53 @@
                         </v-textarea>
                     </v-col>
                     <v-col cols="12" sm="6">
+                        <v-menu v-model="archiveDateMenuOpen" :close-on-content-click="true">
+                            <template #activator="{ props }">
+                                <v-text-field
+                                    v-bind="props"
+                                    v-model="archiveDateInput"
+                                    variant="solo"
+                                    label="Archivierungsdatum"
+                                    placeholder="TT.MM.JJJJ"
+                                    prepend-icon="$calendar"
+                                    clearable
+                                    :rules="[validateArchiveDate]"
+                                    @update:model-value="updateArchiveDateInput"
+                                />
+                            </template>
+                            <v-date-picker
+                                :model-value="archiveDate"
+                                color="primary"
+                                @update:model-value="setArchiveDate"
+                            />
+                        </v-menu>
+                        <span class="d-block ml-10 pb-2 pt-0">
+                            Beim Ablauf dieses Datums wird der Beitrag in das Archiv verschoben.
+                        </span>
+                    </v-col>
+                    <v-col cols="12" sm="6">
                         <v-file-input
-                        prepend-icon="mdi-camera"
                         variant="solo"
                         v-model="teaser_img"
+                        accept="image/*"
                         label="Vorschaubild">
                         </v-file-input>
                     </v-col>
                     <v-col cols="12" sm="6">
                         <v-file-input
-                        prepend-icon="mdi-camera"
                         variant="solo"
                         v-model="img"
                         multiple
+                        accept="image/*,video/*"
                         label="Bildergalerie">       
+                        </v-file-input>
+                    </v-col>
+                    <v-col cols="12" sm="6">
+                        <v-file-input
+                        variant="solo"
+                        v-model="teaser_right"
+                        accept="image/*"
+                        label="QR-Code / rechtes Vorschaubild">
                         </v-file-input>
                     </v-col>
                     <v-col class="d-flex justify-end">
@@ -102,10 +141,19 @@
                 cols="12"
                 sm="12">
                     <v-sheet class="d-flex ga-4 justify-center ">
-                        <v-img cover src="/images/placeholder.png" aspect-ratio="1/1" width="400px"></v-img>
+                        <v-img cover :src="post.teaser_img || '/images/placeholder.png'" aspect-ratio="1/1" width="400px"></v-img>
                         <v-container class="d-flex flex-column ga-4 align-start">
                             <h2>{{ post.title }}</h2>
                             <p> {{ post.text.length > 400 ? post.text.slice(0, 400) + "..." : post.text }} </p>
+                            <p v-if="post.event_date">Archivierungsdatum: {{ formatStoredDate(post.event_date) }}</p>
+                            <v-img
+                                v-if="post.teaser_right"
+                                :src="post.teaser_right"
+                                alt="Gespeicherter QR-Code"
+                                max-width="120"
+                                max-height="120"
+                            />
+                            <p>{{ Array.isArray(post.img) ? post.img.length : 0 }} Galerie-Dateien gespeichert</p>
 
 
                             <!-- : (short for v-bind) ist nicht nur für dynamische werte, sondern auch, um vue zu sagen, dass es sich um einen
@@ -147,6 +195,8 @@
 
 
 <script setup>
+    import { formatDateForDisplay, formatStoredDate, toDateOnly, toLocalDate } from '~/utils/datePicker'
+
     const { $supabase } = useNuxtApp()
     const authUser = useState('supabase-user')
     const authReady = useState('supabase-auth-ready')
@@ -167,11 +217,23 @@
     const isUpdating = ref(false)
     const feedback = ref('')
     const feedbackType = ref('success')
+    const feedbackSnackbarOpen = computed({
+        get: () => Boolean(feedback.value),
+        set: isOpen => {
+            if (!isOpen) feedback.value = ''
+        }
+    })
 
     const title = ref('')
     const description = ref('')
-    const teaser_img = ref(null) // noch nicht verwendet
-    const img = ref([]) // noch nicht verwendet
+    const archiveDate = ref(null)
+    const archiveDateInput = ref('')
+    const archiveDateMenuOpen = ref(false)
+    const teaser_img = ref(null)
+    const teaser_right = ref(null)
+    const img = ref([])
+    const imageBucket = 'images'
+    const teaserBucket = 'teasers'
 
     const textRules = [
         value => !!value?.trim() || 'Bitte fülle dieses Feld aus.'
@@ -218,28 +280,135 @@
 
         isUploading.value = true
         feedback.value = ''
+        const uploadedFiles = []
 
         try {
+            const galleryUrls = await uploadFiles(imageBucket, '', img.value ?? [], uploadedFiles)
+            const teaserUrl = teaser_img.value
+                ? await uploadFile(teaserBucket, 'teaser_img', teaser_img.value, uploadedFiles)
+                : null
+            const teaserRightUrl = teaser_right.value
+                ? await uploadFile(teaserBucket, 'teaser_right', teaser_right.value, uploadedFiles)
+                : null
+
             const post = await $fetch('/api/posts', {
                 method: 'POST',
                 headers: await authHeaders(),
-                body: { title: title.value, description: description.value }
+                body: {
+                    title: title.value,
+                    description: description.value,
+                    event_date: toDateOnly(archiveDate.value),
+                    img: galleryUrls,
+                    teaser_img: teaserUrl,
+                    teaser_right: teaserRightUrl
+                }
             })
             posts.value = [post, ...(posts.value ?? [])]
             title.value = ''
             description.value = ''
+            archiveDate.value = null
+            archiveDateInput.value = ''
             teaser_img.value = null
+            teaser_right.value = null
             img.value = []
             createForm.value.resetValidation()
             feedbackType.value = 'success'
             feedback.value = 'Der Artikel wurde erfolgreich erstellt.'
         }
         catch (error) {
+            await removeUploadedFiles(uploadedFiles)
             console.error('Fehler beim Hochladen des Posts: ', error)
             feedbackType.value = 'error'
-            feedback.value = error?.data?.statusMessage ?? 'Der Artikel konnte nicht erstellt werden.'
+            feedback.value = error?.data?.statusMessage ?? error?.message ?? 'Der Artikel konnte nicht erstellt werden.'
         } finally {
             isUploading.value = false
+        }
+    }
+
+    function setArchiveDate(value) {
+        archiveDate.value = toLocalDate(value)
+        archiveDateInput.value = formatDateForDisplay(archiveDate.value)
+        archiveDateMenuOpen.value = false
+    }
+
+    function updateArchiveDateInput(value) {
+        const input = value?.trim() ?? ''
+        archiveDateInput.value = input
+        archiveDate.value = input ? parseArchiveDate(input) : null
+    }
+
+    function validateArchiveDate(value) {
+        return !value || parseArchiveDate(value) !== null || 'Bitte gib das Datum als TT.MM.JJJJ ein.'
+    }
+
+    function parseArchiveDate(value) {
+        const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value?.trim() ?? '')
+        if (!match) return null
+        return toLocalDate(`${match[3]}-${match[2]}-${match[1]}`)
+    }
+
+    async function uploadFiles(bucket, folder, files, uploadedFiles) {
+        const urls = []
+        for (const file of files) {
+            urls.push(await uploadFile(bucket, folder, file, uploadedFiles))
+        }
+        return urls
+    }
+
+    async function uploadFile(bucket, folder, file, uploadedFiles) {
+        const isImage = file.type.startsWith('image/') ||
+            /\.(avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$/i.test(file.name)
+        const fileToUpload = isImage
+            ? await convertImageToWebp(file)
+            : file
+        const year = new Date().getFullYear()
+        const safeName = fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'upload'
+        const path = [folder, year, `${crypto.randomUUID()}-${safeName}`].filter(Boolean).join('/')
+        const storage = $supabase.storage.from(bucket)
+        const { error } = await storage.upload(path, fileToUpload, {
+            contentType: fileToUpload.type || 'application/octet-stream',
+            upsert: false
+        })
+
+        if (error) throw error
+
+        uploadedFiles.push({ bucket, path })
+        return storage.getPublicUrl(path).data.publicUrl
+    }
+
+    async function convertImageToWebp(file) {
+        let bitmap
+        try {
+            bitmap = await createImageBitmap(file)
+            const canvas = document.createElement('canvas')
+            canvas.width = bitmap.width
+            canvas.height = bitmap.height
+
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('Das Bild konnte nicht verarbeitet werden.')
+            context.drawImage(bitmap, 0, 0)
+
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.82))
+            if (!blob || blob.type !== 'image/webp') {
+                throw new Error('Dein Browser konnte das Bild nicht in WebP umwandeln.')
+            }
+
+            const baseName = file.name.replace(/\.[^.]+$/, '') || 'bild'
+            return new File([blob], `${baseName}.webp`, {
+                type: 'image/webp',
+                lastModified: file.lastModified
+            })
+        } finally {
+            bitmap?.close()
+        }
+    }
+
+    async function removeUploadedFiles(uploadedFiles) {
+        const buckets = [...new Set(uploadedFiles.map(file => file.bucket))]
+        for (const bucket of buckets) {
+            const paths = uploadedFiles.filter(file => file.bucket === bucket).map(file => file.path)
+            const { error } = await $supabase.storage.from(bucket).remove(paths)
+            if (error) console.error(`Hochgeladene Dateien aus "${bucket}" konnten nicht entfernt werden:`, error)
         }
     }
 
@@ -264,11 +433,27 @@
 
         isUpdating.value = true
         feedback.value = ''
+        const uploadedFiles = []
         try {
+            const addedGalleryUrls = await uploadFiles(imageBucket, '', postChanges.galleryFiles ?? [], uploadedFiles)
+            const teaserUrl = postChanges.teaserImage
+                ? await uploadFile(teaserBucket, 'teaser_img', postChanges.teaserImage, uploadedFiles)
+                : postChanges.teaser_img
+            const teaserRightUrl = postChanges.teaserRightImage
+                ? await uploadFile(teaserBucket, 'teaser_right', postChanges.teaserRightImage, uploadedFiles)
+                : postChanges.teaser_right
+
             const updatedPost = await $fetch(`/api/posts/${id}`, {
                 method: 'PUT',
                 headers: await authHeaders(),
-                body: postChanges
+                body: {
+                    title: postChanges.title,
+                    description: postChanges.description,
+                    event_date: postChanges.event_date,
+                    img: [...(postChanges.img ?? []), ...addedGalleryUrls],
+                    teaser_img: teaserUrl,
+                    teaser_right: teaserRightUrl
+                }
             })
             posts.value = (posts.value ?? []).map(post => post.id === id ? updatedPost : post)
             isUpdateDialogOpen.value = false
@@ -276,9 +461,10 @@
             feedbackType.value = 'success'
             feedback.value = 'Der Artikel wurde erfolgreich aktualisiert.'
         } catch (error) {
+            await removeUploadedFiles(uploadedFiles)
             console.error('Fehler beim Aktualisieren des Posts: ', error)
             feedbackType.value = 'error'
-            feedback.value = error?.data?.statusMessage ?? 'Der Artikel konnte nicht aktualisiert werden.'
+            feedback.value = error?.data?.statusMessage ?? error?.message ?? 'Der Artikel konnte nicht aktualisiert werden.'
         } finally {
             isUpdating.value = false
         }
@@ -302,12 +488,16 @@
 
         // body: {id:id} muss nicht gesetzt werden, weil wir das schon über die params mitschicken 
         try {
-            await $fetch(`/api/posts/${id}`, {
+            const result = await $fetch(`/api/posts/${id}`, {
                 method: 'DELETE',
                 headers: await authHeaders()
             })
             posts.value = posts.value.filter(post => post.id !== id) // optimistic update
             selectedPost.value = null
+            feedbackType.value = result.storageDeleted ? 'success' : 'warning'
+            feedback.value = result.storageDeleted
+                ? 'Der Artikel und seine Mediendateien wurden gelöscht.'
+                : 'Der Artikel wurde gelöscht, aber einige Mediendateien konnten nicht aus dem Storage entfernt werden.'
         }
         catch(e) {
             console.error('Fehler beim Löschen des Posts: ', e)

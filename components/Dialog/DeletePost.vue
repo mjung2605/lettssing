@@ -6,10 +6,10 @@
         
             <v-card-actions>
                 <!-- das ist eine von mir selbst implementierte änderung im model, deswegen braucht es einen zusätzlichen emit-->
-                <v-btn color="primary" @click="$emit('update:modelValue', false)">Abbrechen</v-btn>
+                <v-btn color="primary" @click="emit('update:modelValue', false)">Abbrechen</v-btn>
                 
                 <!-- confirmDelete mit seinen Emits ist unten definiert -->
-                <v-btn color="error" @click="confirmDelete()">Löschen bestätigen</v-btn>
+                <v-btn color="primary" variant="elevated" @click="confirmDelete()">Löschen bestätigen</v-btn>
             </v-card-actions>
         </v-card>
 
