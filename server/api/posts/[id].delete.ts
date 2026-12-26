@@ -1,18 +1,27 @@
-import { createClient } from "@supabase/supabase-js";
+import { authorizedSupabase } from '../../utils/authorizedSupabase'
 
-export default defineEventHandler(async (e) => {
+export default defineEventHandler(async (event) => {
+  const supabase = await authorizedSupabase(event)
+  const id = event.context.params?.id
 
-    const config = useRuntimeConfig();
-    const supabase = createClient(config.public.SUPABASE_URL, config.public.SUPABASE_ANON_KEY);
+  if (!id) {
+    throw createError({ statusCode: 400, statusMessage: 'Artikel-ID fehlt.' })
+  }
 
+  const { data, error } = await supabase
+    .from('posts')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
 
-    // nicht await readBody, weil wir id nicht über den body mitgegeben haben, sonmdern über die route params
-    const id = e.context.params?.id;
+  if (error) {
+    console.error('Das Löschen des Posts ist fehlgeschlagen:', error)
+    throw createError({ statusCode: 500, statusMessage: 'Der Artikel konnte nicht gelöscht werden.' })
+  }
+  if (!data) {
+    throw createError({ statusCode: 404, statusMessage: 'Artikel nicht gefunden.' })
+  }
 
-    // extrahiert error von response, falls vorhanden, returnt sonst nichts
-    const { error } = await supabase.from('posts').delete().eq('id', id);
-    if(error) {
-        console.error('Das Löschen hat in der Server Route nicht funktioniert: ', error);
-    }
-
+  return { id: data.id }
 })

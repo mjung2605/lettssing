@@ -1,9 +1,8 @@
-import { createClient } from "@supabase/supabase-js";
+import { authorizedSupabase } from '../../utils/authorizedSupabase'
 
 export default defineEventHandler(async (e) => {
 
-    const config = useRuntimeConfig();
-    const supabase = createClient(config.public.SUPABASE_URL, config.public.SUPABASE_ANON_KEY);
+    const supabase = await authorizedSupabase(e)
 
     const body = await readBody(e); // title, description, //// teaser_img, img
     const id = e.context.params?.id;
