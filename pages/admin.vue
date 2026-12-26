@@ -13,7 +13,11 @@
 
             <!-- @submit.prevent verhindert das automatische handling bei click auf submit (senden an /post (bzw. /action, was wir hier eh nicht angegeben haben)
                 sowie neuladen des Browsers). Stattdessen wird unsere Funktion unten aufgerufen und so über JS mit der Api kommuniziert-->
-        <v-form class="pt-8" v-model="valid" @submit.prevent="uploadPost">
+        <v-alert v-if="feedback" class="mt-4" :type="feedbackType" role="status">
+            {{ feedback }}
+        </v-alert>
+
+        <v-form ref="createForm" class="pt-8" @submit.prevent="uploadPost">
             <v-container class="pr-0 pl-0">
                 <v-row>
                     <v-col cols="12">
@@ -39,8 +43,7 @@
                         prepend-icon="mdi-camera"
                         variant="solo"
                         v-model="teaser_img"
-                        label="Vorschaubild"
-                        required>       
+                        label="Vorschaubild">
                         </v-file-input>
                     </v-col>
                     <v-col cols="12" sm="6">
@@ -53,7 +56,7 @@
                         </v-file-input>
                     </v-col>
                     <v-col class="d-flex justify-end">
-                        <v-btn color="primary" type="submit">Hochladen</v-btn>
+                        <v-btn color="primary" type="submit" :loading="isUploading" :disabled="isUploading">Hochladen</v-btn>
                     </v-col>
                 </v-row>
             </v-container>
@@ -94,7 +97,12 @@
             <DialogDeletePost v-model="isDeleteDialogOpen" :post="selectedPost" @confirm="deletePost(selectedPost.id)"/>
 
             <!-- ggf später einfach ganzes objekt übergeben, um bilder zu ändern -->
-            <DialogUpdatePost v-model="isUpdateDialogOpen" :post="selectedPost" @confirm="updatePost(selectedPost.id)"/>
+            <DialogUpdatePost
+                v-model="isUpdateDialogOpen"
+                :post="selectedPost"
+                :loading="isUpdating"
+                @confirm="updatePost(selectedPost.id, $event)"
+            />
 
             
 
@@ -110,27 +118,50 @@
 <script setup>
 
     // upload logic
-    const valid = ref(false)
+    const createForm = ref(null)
+    const isUploading = ref(false)
+    const isUpdating = ref(false)
+    const feedback = ref('')
+    const feedbackType = ref('success')
 
-    const title = ref(null)
-    const description = ref(null)
+    const title = ref('')
+    const description = ref('')
     const teaser_img = ref(null) // noch nicht verwendet
     const img = ref([]) // noch nicht verwendet
 
     const textRules = [
-        value => !!value || 'Bitte fülle dieses Feld aus.'
+        value => !!value?.trim() || 'Bitte fülle dieses Feld aus.'
     ]
 
     async function uploadPost() {
+        if (isUploading.value) return
+
+        const { valid } = await createForm.value.validate()
+        if (!valid) return
+
+        isUploading.value = true
+        feedback.value = ''
 
         try {
-            await $fetch('/api/posts', {
+            const post = await $fetch('/api/posts', {
                 method: 'POST',
                 body: { title: title.value, description: description.value }
             })
+            posts.value = [post, ...(posts.value ?? [])]
+            title.value = ''
+            description.value = ''
+            teaser_img.value = null
+            img.value = []
+            createForm.value.resetValidation()
+            feedbackType.value = 'success'
+            feedback.value = 'Der Artikel wurde erfolgreich erstellt.'
         }
-        catch(e) {
-            console.error('Fehler beim Hochladen des Posts: ', e)
+        catch (error) {
+            console.error('Fehler beim Hochladen des Posts: ', error)
+            feedbackType.value = 'error'
+            feedback.value = error?.data?.statusMessage ?? 'Der Artikel konnte nicht erstellt werden.'
+        } finally {
+            isUploading.value = false
         }
     }
 
@@ -150,24 +181,28 @@
         isUpdateDialogOpen.value = true;
     }    
 
-    async function updatePost(id) {
-        // 1 post muss selected sein
-        if(!id) return
+    async function updatePost(id, postChanges) {
+        if (!id || isUpdating.value) return
 
-        // body: {id:id} muss nicht gesetzt werden, weil wir das schon über die params mitschicken 
+        isUpdating.value = true
+        feedback.value = ''
         try {
-            await $fetch(`/api/posts/${id}`, {
-                method: 'UPDATE'
-                // TODO: neue params über body mitgeben?
+            const updatedPost = await $fetch(`/api/posts/${id}`, {
+                method: 'PUT',
+                body: postChanges
             })
-            posts.value = posts.value.filter(post => post.id !== id) // optimistic update
+            posts.value = (posts.value ?? []).map(post => post.id === id ? updatedPost : post)
+            isUpdateDialogOpen.value = false
             selectedPost.value = null
+            feedbackType.value = 'success'
+            feedback.value = 'Der Artikel wurde erfolgreich aktualisiert.'
+        } catch (error) {
+            console.error('Fehler beim Aktualisieren des Posts: ', error)
+            feedbackType.value = 'error'
+            feedback.value = error?.data?.statusMessage ?? 'Der Artikel konnte nicht aktualisiert werden.'
+        } finally {
+            isUpdating.value = false
         }
-        catch(e) {
-            console.error('Fehler beim Löschen des Posts: ', e)
-
-        }
-        
     }
 
 
