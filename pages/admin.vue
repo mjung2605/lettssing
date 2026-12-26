@@ -1,9 +1,43 @@
 <template>
     <v-container class="pt-16">
+        <template v-if="!clientReady || !authReady">
+            <v-progress-circular indeterminate color="primary" />
+        </template>
+
+        <template v-else-if="!authUser">
+            <h1>Admin-Anmeldung</h1>
+            <p class="pt-4">Bitte melde dich mit deinem Admin-Konto an, um Artikel zu verwalten.</p>
+            <v-form class="pt-8" @submit.prevent="login">
+                <v-text-field
+                    v-model="email"
+                    label="E-Mail"
+                    type="email"
+                    autocomplete="username"
+                    required
+                />
+                <v-text-field
+                    v-model="password"
+                    label="Passwort"
+                    type="password"
+                    autocomplete="current-password"
+                    required
+                />
+                <v-alert v-if="loginError" type="error" class="mb-4">{{ loginError }}</v-alert>
+                <v-btn color="primary" type="submit" :loading="isLoggingIn">Anmelden</v-btn>
+            </v-form>
+        </template>
+
+        <template v-else>
+        <div class="d-flex justify-space-between align-center flex-wrap ga-4">
         <h1>Admin-Seite</h1>
+        <v-btn variant="outlined" @click="logout">Abmelden</v-btn>
+        </div>
         <p class="pt-4">Hi! Das hier ist das "Kontrollzentrum" der Lett's Sing-Webseite. Hier kannst du neue Blog-Artikel erstellen oder alte Artikel aktualisieren oder löschen.</p>
  
 
+        <v-alert v-if="feedback" class="mt-4" :type="feedbackType" role="status">
+            {{ feedback }}
+        </v-alert>
 
         <h2 class="pt-12">Neuen Blog-Artikel erstellen</h2>
         <p class="pt-4">Hier wählst du zunächst einen passenden <b>Titel</b> für den Artikel und schreibst dann in der <b>Beschreibung</b> auf, was passiert ist, was ihr gemacht habt, wie viel Spaß es gemacht hat...
@@ -13,7 +47,7 @@
 
             <!-- @submit.prevent verhindert das automatische handling bei click auf submit (senden an /post (bzw. /action, was wir hier eh nicht angegeben haben)
                 sowie neuladen des Browsers). Stattdessen wird unsere Funktion unten aufgerufen und so über JS mit der Api kommuniziert-->
-        <v-form class="pt-8" v-model="valid" @submit.prevent="uploadPost">
+        <v-form ref="createForm" class="pt-8" @submit.prevent="uploadPost">
             <v-container class="pr-0 pl-0">
                 <v-row>
                     <v-col cols="12">
@@ -39,8 +73,7 @@
                         prepend-icon="mdi-camera"
                         variant="solo"
                         v-model="teaser_img"
-                        label="Vorschaubild"
-                        required>       
+                        label="Vorschaubild">
                         </v-file-input>
                     </v-col>
                     <v-col cols="12" sm="6">
@@ -53,7 +86,7 @@
                         </v-file-input>
                     </v-col>
                     <v-col class="d-flex justify-end">
-                        <v-btn color="primary" type="submit">Hochladen</v-btn>
+                        <v-btn color="primary" type="submit" :loading="isUploading" :disabled="isUploading">Hochladen</v-btn>
                     </v-col>
                 </v-row>
             </v-container>
@@ -94,12 +127,18 @@
             <DialogDeletePost v-model="isDeleteDialogOpen" :post="selectedPost" @confirm="deletePost(selectedPost.id)"/>
 
             <!-- ggf später einfach ganzes objekt übergeben, um bilder zu ändern -->
-            <DialogUpdatePost v-model="isUpdateDialogOpen" :post="selectedPost" @confirm="updatePost(selectedPost.id)"/>
+            <DialogUpdatePost
+                v-model="isUpdateDialogOpen"
+                :post="selectedPost"
+                :loading="isUpdating"
+                @confirm="updatePost(selectedPost.id, $event)"
+            />
 
             
 
 
         </v-container>
+        </template>
 
 
     </v-container>
@@ -108,29 +147,99 @@
 
 
 <script setup>
+    const { $supabase } = useNuxtApp()
+    const authUser = useState('supabase-user')
+    const authReady = useState('supabase-auth-ready')
+    const authLoadError = useState('supabase-auth-error')
+    const clientReady = ref(false)
+    const email = ref('')
+    const password = ref('')
+    const loginError = ref('')
+    const isLoggingIn = ref(false)
+
+    onMounted(() => {
+        clientReady.value = true
+    })
 
     // upload logic
-    const valid = ref(false)
+    const createForm = ref(null)
+    const isUploading = ref(false)
+    const isUpdating = ref(false)
+    const feedback = ref('')
+    const feedbackType = ref('success')
 
-    const title = ref(null)
-    const description = ref(null)
+    const title = ref('')
+    const description = ref('')
     const teaser_img = ref(null) // noch nicht verwendet
     const img = ref([]) // noch nicht verwendet
 
     const textRules = [
-        value => !!value || 'Bitte fülle dieses Feld aus.'
+        value => !!value?.trim() || 'Bitte fülle dieses Feld aus.'
     ]
 
+    watch(authLoadError, (error) => {
+        if (error) loginError.value = error
+    }, { immediate: true })
+
+    async function login() {
+        if (isLoggingIn.value) return
+
+        isLoggingIn.value = true
+        loginError.value = ''
+        const { error } = await $supabase.auth.signInWithPassword({
+            email: email.value,
+            password: password.value
+        })
+        if (error) loginError.value = 'Anmeldung fehlgeschlagen. Bitte überprüfe E-Mail und Passwort.'
+        password.value = ''
+        isLoggingIn.value = false
+    }
+
+    async function logout() {
+        const { error } = await $supabase.auth.signOut()
+        if (error) {
+            feedbackType.value = 'error'
+            feedback.value = 'Abmelden fehlgeschlagen. Bitte versuche es erneut.'
+        }
+    }
+
+    async function authHeaders() {
+        const { data, error } = await $supabase.auth.getSession()
+        if (error) throw error
+        if (!data.session) throw new Error('Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an.')
+        return { Authorization: `Bearer ${data.session.access_token}` }
+    }
+
     async function uploadPost() {
+        if (isUploading.value) return
+
+        const { valid } = await createForm.value.validate()
+        if (!valid) return
+
+        isUploading.value = true
+        feedback.value = ''
 
         try {
-            await $fetch('/api/posts', {
+            const post = await $fetch('/api/posts', {
                 method: 'POST',
+                headers: await authHeaders(),
                 body: { title: title.value, description: description.value }
             })
+            posts.value = [post, ...(posts.value ?? [])]
+            title.value = ''
+            description.value = ''
+            teaser_img.value = null
+            img.value = []
+            createForm.value.resetValidation()
+            feedbackType.value = 'success'
+            feedback.value = 'Der Artikel wurde erfolgreich erstellt.'
         }
-        catch(e) {
-            console.error('Fehler beim Hochladen des Posts: ', e)
+        catch (error) {
+            console.error('Fehler beim Hochladen des Posts: ', error)
+            feedbackType.value = 'error'
+            feedback.value = error?.data?.statusMessage ?? 'Der Artikel konnte nicht erstellt werden.'
+        } finally {
+            isUploading.value = false
         }
     }
 
@@ -150,24 +259,29 @@
         isUpdateDialogOpen.value = true;
     }    
 
-    async function updatePost(id) {
-        // 1 post muss selected sein
-        if(!id) return
+    async function updatePost(id, postChanges) {
+        if (!id || isUpdating.value) return
 
-        // body: {id:id} muss nicht gesetzt werden, weil wir das schon über die params mitschicken 
+        isUpdating.value = true
+        feedback.value = ''
         try {
-            await $fetch(`/api/posts/${id}`, {
-                method: 'UPDATE'
-                // TODO: neue params über body mitgeben?
+            const updatedPost = await $fetch(`/api/posts/${id}`, {
+                method: 'PUT',
+                headers: await authHeaders(),
+                body: postChanges
             })
-            posts.value = posts.value.filter(post => post.id !== id) // optimistic update
+            posts.value = (posts.value ?? []).map(post => post.id === id ? updatedPost : post)
+            isUpdateDialogOpen.value = false
             selectedPost.value = null
+            feedbackType.value = 'success'
+            feedback.value = 'Der Artikel wurde erfolgreich aktualisiert.'
+        } catch (error) {
+            console.error('Fehler beim Aktualisieren des Posts: ', error)
+            feedbackType.value = 'error'
+            feedback.value = error?.data?.statusMessage ?? 'Der Artikel konnte nicht aktualisiert werden.'
+        } finally {
+            isUpdating.value = false
         }
-        catch(e) {
-            console.error('Fehler beim Löschen des Posts: ', e)
-
-        }
-        
     }
 
 
@@ -189,14 +303,16 @@
         // body: {id:id} muss nicht gesetzt werden, weil wir das schon über die params mitschicken 
         try {
             await $fetch(`/api/posts/${id}`, {
-                method: 'DELETE'
+                method: 'DELETE',
+                headers: await authHeaders()
             })
             posts.value = posts.value.filter(post => post.id !== id) // optimistic update
             selectedPost.value = null
         }
         catch(e) {
             console.error('Fehler beim Löschen des Posts: ', e)
-
+            feedbackType.value = 'error'
+            feedback.value = e?.data?.statusMessage ?? 'Der Artikel konnte nicht gelöscht werden.'
         }
     }
 
