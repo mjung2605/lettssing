@@ -2,9 +2,17 @@
     <v-container class="pt-16" v-if="post">
         <h1>{{ post?.title }}</h1>
         <p>{{ post?.text }}</p>
-        <v-carousel v-if="img_array!=null" class="pt-8 pb-16" hide-delimiters>
-            <v-carousel-item v-for="(i, index) in img_array" :key="index">
-                <v-img cover alt="Foto von Veranstaltung" :src="i"/>
+        <v-carousel v-if="galleryMedia.length" class="pt-8 pb-16" hide-delimiters>
+            <v-carousel-item v-for="(url, index) in galleryMedia" :key="url">
+                <video
+                    v-if="isVideoUrl(url)"
+                    :src="url"
+                    controls
+                    playsinline
+                    preload="metadata"
+                    class="gallery-video"
+                />
+                <v-img v-else cover :alt="`Foto von Veranstaltung ${index + 1}`" :src="url" />
             </v-carousel-item>
         </v-carousel>
     </v-container>
@@ -17,18 +25,20 @@
 
 <script setup>
     const route = useRoute();
-    console.log(route.params.id)
-
-    const img_array = ref(null)
 
     const { data: post, pending, error } = useFetch(`/api/posts/${route.params.id}`)
-    if(pending) console.log("Lädt noch:", pending.value)
-    if(error) console.log("Error beim Laden eines einzelnen Artikels:", error.value)
+    const galleryMedia = computed(() => Array.isArray(post.value?.img) ? post.value.img : [])
 
-    console.log("test")
-    watch(post, (newPost) => {
-        console.log('Post geladen:', newPost.img.value)
-        img_array.value = newPost.img
-    })
+    function isVideoUrl(url) {
+        return /\.(mp4|webm|ogv|ogg|mov|m4v)(?:[?#].*)?$/i.test(url)
+    }
 
 </script>
+
+<style scoped>
+.gallery-video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+</style>

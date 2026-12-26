@@ -70,19 +70,27 @@
                     </v-col>
                     <v-col cols="12" sm="6">
                         <v-file-input
-                        prepend-icon="mdi-camera"
                         variant="solo"
                         v-model="teaser_img"
+                        accept="image/*"
                         label="Vorschaubild">
                         </v-file-input>
                     </v-col>
                     <v-col cols="12" sm="6">
                         <v-file-input
-                        prepend-icon="mdi-camera"
                         variant="solo"
                         v-model="img"
                         multiple
+                        accept="image/*,video/*"
                         label="Bildergalerie">       
+                        </v-file-input>
+                    </v-col>
+                    <v-col cols="12" sm="6">
+                        <v-file-input
+                        variant="solo"
+                        v-model="teaser_right"
+                        accept="image/*"
+                        label="QR-Code / rechtes Vorschaubild">
                         </v-file-input>
                     </v-col>
                     <v-col class="d-flex justify-end">
@@ -102,10 +110,18 @@
                 cols="12"
                 sm="12">
                     <v-sheet class="d-flex ga-4 justify-center ">
-                        <v-img cover src="/images/placeholder.png" aspect-ratio="1/1" width="400px"></v-img>
+                        <v-img cover :src="post.teaser_img || '/images/placeholder.png'" aspect-ratio="1/1" width="400px"></v-img>
                         <v-container class="d-flex flex-column ga-4 align-start">
                             <h2>{{ post.title }}</h2>
                             <p> {{ post.text.length > 400 ? post.text.slice(0, 400) + "..." : post.text }} </p>
+                            <v-img
+                                v-if="post.teaser_right"
+                                :src="post.teaser_right"
+                                alt="Gespeicherter QR-Code"
+                                max-width="120"
+                                max-height="120"
+                            />
+                            <p>{{ Array.isArray(post.img) ? post.img.length : 0 }} Galerie-Dateien gespeichert</p>
 
 
                             <!-- : (short for v-bind) ist nicht nur für dynamische werte, sondern auch, um vue zu sagen, dass es sich um einen
@@ -170,8 +186,11 @@
 
     const title = ref('')
     const description = ref('')
-    const teaser_img = ref(null) // noch nicht verwendet
-    const img = ref([]) // noch nicht verwendet
+    const teaser_img = ref(null)
+    const teaser_right = ref(null)
+    const img = ref([])
+    const imageBucket = 'images'
+    const teaserBucket = 'teasers'
 
     const textRules = [
         value => !!value?.trim() || 'Bitte fülle dieses Feld aus.'
@@ -218,28 +237,78 @@
 
         isUploading.value = true
         feedback.value = ''
+        const uploadedFiles = []
 
         try {
+            const galleryUrls = await uploadFiles(imageBucket, '', img.value ?? [], uploadedFiles)
+            const teaserUrl = teaser_img.value
+                ? await uploadFile(teaserBucket, 'teaser_img', teaser_img.value, uploadedFiles)
+                : null
+            const teaserRightUrl = teaser_right.value
+                ? await uploadFile(teaserBucket, 'teaser_right', teaser_right.value, uploadedFiles)
+                : null
+
             const post = await $fetch('/api/posts', {
                 method: 'POST',
                 headers: await authHeaders(),
-                body: { title: title.value, description: description.value }
+                body: {
+                    title: title.value,
+                    description: description.value,
+                    img: galleryUrls,
+                    teaser_img: teaserUrl,
+                    teaser_right: teaserRightUrl
+                }
             })
             posts.value = [post, ...(posts.value ?? [])]
             title.value = ''
             description.value = ''
             teaser_img.value = null
+            teaser_right.value = null
             img.value = []
             createForm.value.resetValidation()
             feedbackType.value = 'success'
             feedback.value = 'Der Artikel wurde erfolgreich erstellt.'
         }
         catch (error) {
+            await removeUploadedFiles(uploadedFiles)
             console.error('Fehler beim Hochladen des Posts: ', error)
             feedbackType.value = 'error'
-            feedback.value = error?.data?.statusMessage ?? 'Der Artikel konnte nicht erstellt werden.'
+            feedback.value = error?.data?.statusMessage ?? error?.message ?? 'Der Artikel konnte nicht erstellt werden.'
         } finally {
             isUploading.value = false
+        }
+    }
+
+    async function uploadFiles(bucket, folder, files, uploadedFiles) {
+        const urls = []
+        for (const file of files) {
+            urls.push(await uploadFile(bucket, folder, file, uploadedFiles))
+        }
+        return urls
+    }
+
+    async function uploadFile(bucket, folder, file, uploadedFiles) {
+        const year = new Date().getFullYear()
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'upload'
+        const path = [folder, year, `${crypto.randomUUID()}-${safeName}`].filter(Boolean).join('/')
+        const storage = $supabase.storage.from(bucket)
+        const { error } = await storage.upload(path, file, {
+            contentType: file.type || 'application/octet-stream',
+            upsert: false
+        })
+
+        if (error) throw error
+
+        uploadedFiles.push({ bucket, path })
+        return storage.getPublicUrl(path).data.publicUrl
+    }
+
+    async function removeUploadedFiles(uploadedFiles) {
+        const buckets = [...new Set(uploadedFiles.map(file => file.bucket))]
+        for (const bucket of buckets) {
+            const paths = uploadedFiles.filter(file => file.bucket === bucket).map(file => file.path)
+            const { error } = await $supabase.storage.from(bucket).remove(paths)
+            if (error) console.error(`Hochgeladene Dateien aus "${bucket}" konnten nicht entfernt werden:`, error)
         }
     }
 
@@ -264,11 +333,26 @@
 
         isUpdating.value = true
         feedback.value = ''
+        const uploadedFiles = []
         try {
+            const addedGalleryUrls = await uploadFiles(imageBucket, '', postChanges.galleryFiles ?? [], uploadedFiles)
+            const teaserUrl = postChanges.teaserImage
+                ? await uploadFile(teaserBucket, 'teaser_img', postChanges.teaserImage, uploadedFiles)
+                : postChanges.teaser_img
+            const teaserRightUrl = postChanges.teaserRightImage
+                ? await uploadFile(teaserBucket, 'teaser_right', postChanges.teaserRightImage, uploadedFiles)
+                : postChanges.teaser_right
+
             const updatedPost = await $fetch(`/api/posts/${id}`, {
                 method: 'PUT',
                 headers: await authHeaders(),
-                body: postChanges
+                body: {
+                    title: postChanges.title,
+                    description: postChanges.description,
+                    img: [...(postChanges.img ?? []), ...addedGalleryUrls],
+                    teaser_img: teaserUrl,
+                    teaser_right: teaserRightUrl
+                }
             })
             posts.value = (posts.value ?? []).map(post => post.id === id ? updatedPost : post)
             isUpdateDialogOpen.value = false
@@ -276,9 +360,10 @@
             feedbackType.value = 'success'
             feedback.value = 'Der Artikel wurde erfolgreich aktualisiert.'
         } catch (error) {
+            await removeUploadedFiles(uploadedFiles)
             console.error('Fehler beim Aktualisieren des Posts: ', error)
             feedbackType.value = 'error'
-            feedback.value = error?.data?.statusMessage ?? 'Der Artikel konnte nicht aktualisiert werden.'
+            feedback.value = error?.data?.statusMessage ?? error?.message ?? 'Der Artikel konnte nicht aktualisiert werden.'
         } finally {
             isUpdating.value = false
         }
@@ -302,12 +387,16 @@
 
         // body: {id:id} muss nicht gesetzt werden, weil wir das schon über die params mitschicken 
         try {
-            await $fetch(`/api/posts/${id}`, {
+            const result = await $fetch(`/api/posts/${id}`, {
                 method: 'DELETE',
                 headers: await authHeaders()
             })
             posts.value = posts.value.filter(post => post.id !== id) // optimistic update
             selectedPost.value = null
+            feedbackType.value = result.storageDeleted ? 'success' : 'warning'
+            feedback.value = result.storageDeleted
+                ? 'Der Artikel und seine Mediendateien wurden gelöscht.'
+                : 'Der Artikel wurde gelöscht, aber einige Mediendateien konnten nicht aus dem Storage entfernt werden.'
         }
         catch(e) {
             console.error('Fehler beim Löschen des Posts: ', e)
