@@ -96,8 +96,8 @@
                 <p class="text-medium-emphasis">Neue Galerie-Dateien werden hinzugefügt. Vorhandene Dateien bleiben erhalten.</p>
 
                 <v-card-actions class="justify-end pa-0 pt-4">
-                    <v-btn color="primary" type="button" :disabled="loading" @click="emit('update:modelValue', false)">Abbrechen</v-btn>
-                    <v-btn color="primary" type="submit" :loading="loading" :disabled="loading">Bearbeiten bestätigen</v-btn>
+                    <v-btn color="primary" variant="text" type="button" :disabled="loading" @click="emit('update:modelValue', false)">Abbrechen</v-btn>
+                    <v-btn color="primary" variant="elevated" type="submit" :loading="loading" :disabled="loading">Bearbeiten bestätigen</v-btn>
                 </v-card-actions>
             </v-form>
         </v-card>
