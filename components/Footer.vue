@@ -6,7 +6,7 @@
         <NavButton to="/datenschutz" label="Datenschutz"/>
 
         <!-- Admin-Bereich -->
-        <!--<NavButton to="/admin" label="Admin-Bereich"/>-->
+        <NavButton to="/admin" label="Admin-Bereich"/>
         <div class="flex-1-0-100 text-center">&copy; 2025 Lett's Sing</div>
     </v-footer>
 </template>
