@@ -288,12 +288,15 @@
     }
 
     async function uploadFile(bucket, folder, file, uploadedFiles) {
+        const fileToUpload = file.type.startsWith('image/')
+            ? await convertImageToWebp(file)
+            : file
         const year = new Date().getFullYear()
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'upload'
+        const safeName = fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'upload'
         const path = [folder, year, `${crypto.randomUUID()}-${safeName}`].filter(Boolean).join('/')
         const storage = $supabase.storage.from(bucket)
-        const { error } = await storage.upload(path, file, {
-            contentType: file.type || 'application/octet-stream',
+        const { error } = await storage.upload(path, fileToUpload, {
+            contentType: fileToUpload.type || 'application/octet-stream',
             upsert: false
         })
 
@@ -301,6 +304,33 @@
 
         uploadedFiles.push({ bucket, path })
         return storage.getPublicUrl(path).data.publicUrl
+    }
+
+    async function convertImageToWebp(file) {
+        let bitmap
+        try {
+            bitmap = await createImageBitmap(file)
+            const canvas = document.createElement('canvas')
+            canvas.width = bitmap.width
+            canvas.height = bitmap.height
+
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('Das Bild konnte nicht verarbeitet werden.')
+            context.drawImage(bitmap, 0, 0)
+
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.82))
+            if (!blob || blob.type !== 'image/webp') {
+                throw new Error('Dein Browser konnte das Bild nicht in WebP umwandeln.')
+            }
+
+            const baseName = file.name.replace(/\.[^.]+$/, '') || 'bild'
+            return new File([blob], `${baseName}.webp`, {
+                type: 'image/webp',
+                lastModified: file.lastModified
+            })
+        } finally {
+            bitmap?.close()
+        }
     }
 
     async function removeUploadedFiles(uploadedFiles) {
