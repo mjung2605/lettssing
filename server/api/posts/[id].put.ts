@@ -1,4 +1,5 @@
 import { authorizedSupabase } from '../../utils/authorizedSupabase'
+import { isValidEventDate } from '../../utils/eventDate'
 
 export default defineEventHandler(async (e) => {
 
@@ -8,12 +9,17 @@ export default defineEventHandler(async (e) => {
     const id = e.context.params?.id;
     const title = typeof body?.title === 'string' ? body.title.trim() : '';
     const description = typeof body?.description === 'string' ? body.description.trim() : '';
+    const hasEventDate = Object.prototype.hasOwnProperty.call(body ?? {}, 'event_date');
+    const eventDate = body?.event_date;
     const gallery = body?.img;
     const teaserImage = body?.teaser_img;
     const teaserRightImage = body?.teaser_right;
 
     if (!id || !title || !description) {
         throw createError({ statusCode: 400, statusMessage: 'Artikel, Titel und Beschreibung sind erforderlich.' });
+    }
+    if (hasEventDate && !isValidEventDate(eventDate)) {
+        throw createError({ statusCode: 400, statusMessage: 'Das Archivierungsdatum ist ungültig.' });
     }
     if (!Array.isArray(gallery) || gallery.some(url => typeof url !== 'string')) {
         throw createError({ statusCode: 400, statusMessage: 'Die Galerie muss eine Liste von URLs sein.' });
@@ -25,15 +31,18 @@ export default defineEventHandler(async (e) => {
         throw createError({ statusCode: 400, statusMessage: 'Der QR-Code muss eine URL sein.' });
     }
 
+    const updates = {
+        title,
+        text: description,
+        img: gallery,
+        teaser_img: teaserImage,
+        teaser_right: teaserRightImage,
+        ...(hasEventDate ? { event_date: eventDate } : {})
+    }
+
     const { data, error } = await supabase
         .from('posts')
-        .update({
-            title,
-            text: description,
-            img: gallery,
-            teaser_img: teaserImage,
-            teaser_right: teaserRightImage
-        })
+        .update(updates)
         .eq('id', id)
         .select()
         .single();

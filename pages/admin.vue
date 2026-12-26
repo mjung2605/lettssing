@@ -69,6 +69,31 @@
                         </v-textarea>
                     </v-col>
                     <v-col cols="12" sm="6">
+                        <v-menu v-model="archiveDateMenuOpen" :close-on-content-click="true">
+                            <template #activator="{ props }">
+                                <v-text-field
+                                    v-bind="props"
+                                    v-model="archiveDateInput"
+                                    variant="solo"
+                                    label="Archivierungsdatum"
+                                    placeholder="TT.MM.JJJJ"
+                                    prepend-icon="$calendar"
+                                    clearable
+                                    :rules="[validateArchiveDate]"
+                                    @update:model-value="updateArchiveDateInput"
+                                />
+                            </template>
+                            <v-date-picker
+                                :model-value="archiveDate"
+                                color="primary"
+                                @update:model-value="setArchiveDate"
+                            />
+                        </v-menu>
+                        <span class="d-block ml-10 pb-2 pt-0">
+                            Beim Ablauf dieses Datums wird der Beitrag in das Archiv verschoben.
+                        </span>
+                    </v-col>
+                    <v-col cols="12" sm="6">
                         <v-file-input
                         variant="solo"
                         v-model="teaser_img"
@@ -114,6 +139,7 @@
                         <v-container class="d-flex flex-column ga-4 align-start">
                             <h2>{{ post.title }}</h2>
                             <p> {{ post.text.length > 400 ? post.text.slice(0, 400) + "..." : post.text }} </p>
+                            <p v-if="post.event_date">Archivierungsdatum: {{ formatStoredDate(post.event_date) }}</p>
                             <v-img
                                 v-if="post.teaser_right"
                                 :src="post.teaser_right"
@@ -163,6 +189,8 @@
 
 
 <script setup>
+    import { formatDateForDisplay, formatStoredDate, toDateOnly, toLocalDate } from '~/utils/datePicker'
+
     const { $supabase } = useNuxtApp()
     const authUser = useState('supabase-user')
     const authReady = useState('supabase-auth-ready')
@@ -186,6 +214,9 @@
 
     const title = ref('')
     const description = ref('')
+    const archiveDate = ref(null)
+    const archiveDateInput = ref('')
+    const archiveDateMenuOpen = ref(false)
     const teaser_img = ref(null)
     const teaser_right = ref(null)
     const img = ref([])
@@ -254,6 +285,7 @@
                 body: {
                     title: title.value,
                     description: description.value,
+                    event_date: toDateOnly(archiveDate.value),
                     img: galleryUrls,
                     teaser_img: teaserUrl,
                     teaser_right: teaserRightUrl
@@ -262,6 +294,8 @@
             posts.value = [post, ...(posts.value ?? [])]
             title.value = ''
             description.value = ''
+            archiveDate.value = null
+            archiveDateInput.value = ''
             teaser_img.value = null
             teaser_right.value = null
             img.value = []
@@ -277,6 +311,28 @@
         } finally {
             isUploading.value = false
         }
+    }
+
+    function setArchiveDate(value) {
+        archiveDate.value = toLocalDate(value)
+        archiveDateInput.value = formatDateForDisplay(archiveDate.value)
+        archiveDateMenuOpen.value = false
+    }
+
+    function updateArchiveDateInput(value) {
+        const input = value?.trim() ?? ''
+        archiveDateInput.value = input
+        archiveDate.value = input ? parseArchiveDate(input) : null
+    }
+
+    function validateArchiveDate(value) {
+        return !value || parseArchiveDate(value) !== null || 'Bitte gib das Datum als TT.MM.JJJJ ein.'
+    }
+
+    function parseArchiveDate(value) {
+        const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value?.trim() ?? '')
+        if (!match) return null
+        return toLocalDate(`${match[3]}-${match[2]}-${match[1]}`)
     }
 
     async function uploadFiles(bucket, folder, files, uploadedFiles) {
@@ -381,6 +437,7 @@
                 body: {
                     title: postChanges.title,
                     description: postChanges.description,
+                    event_date: postChanges.event_date,
                     img: [...(postChanges.img ?? []), ...addedGalleryUrls],
                     teaser_img: teaserUrl,
                     teaser_right: teaserRightUrl

@@ -5,9 +5,30 @@
             <v-form ref="editForm" class="pa-6" @submit.prevent="confirmUpdate">
                 <v-text-field v-model="newTitle" label="Titel" :rules="textRules" required />
                 <v-textarea v-model="newDesc" label="Beschreibung" :rules="textRules" required />
+                <v-menu v-model="archiveDateMenuOpen" :close-on-content-click="false">
+                    <template #activator="{ props }">
+                        <v-text-field
+                            v-bind="props"
+                            :model-value="formatDateForDisplay(archiveDate)"
+                            label="Archivierungsdatum"
+                            prepend-icon="$calendar"
+                            readonly
+                            clearable
+                            @click:clear="archiveDate = null"
+                        />
+                    </template>
+                    <v-date-picker
+                        :model-value="archiveDate"
+                        color="primary"
+                        @update:model-value="setArchiveDate"
+                    />
+                </v-menu>
+                <span class="d-block ml-10 pt-0">
+                    Beim Ablauf dieses Datums wird der Beitrag in das Archiv verschoben.
+                </span>
 
                 <h3 class="mb-2">Aktuelle Galerie</h3>
-                <p v-if="!galleryUrls.length" class="mb-2">Für diesen Artikel sind noch keine Galerie-Dateien gespeichert.</p>
+                <p v-if="!galleryUrls.length" class="mb-2 ml-10">Für diesen Artikel sind noch keine Galerie-Dateien gespeichert.</p>
                 <v-row v-else class="mb-4">
                     <v-col v-for="(url, index) in galleryUrls" :key="url" cols="6" sm="4">
                         <video
@@ -87,6 +108,8 @@
 </template>
 
 <script setup>
+    import { formatDateForDisplay, toDateOnly, toLocalDate } from '~/utils/datePicker'
+
     const props = defineProps ({
         modelValue: Boolean,
         post: {
@@ -101,6 +124,8 @@
 
     const newTitle = ref('');
     const newDesc = ref('');
+    const archiveDate = ref(null)
+    const archiveDateMenuOpen = ref(false)
     const editForm = ref(null)
     const galleryFiles = ref([])
     const teaserImage = ref(null)
@@ -115,10 +140,16 @@
     watch(() => props.post, (post) => {
         newTitle.value = post?.title ?? ''
         newDesc.value = post?.text ?? ''
+        archiveDate.value = toLocalDate(post?.event_date)
         galleryFiles.value = []
         teaserImage.value = null
         teaserRightImage.value = null
     }, { immediate: true })
+
+    function setArchiveDate(value) {
+        archiveDate.value = toLocalDate(value)
+        archiveDateMenuOpen.value = false
+    }
 
     async function confirmUpdate() {
         const { valid } = await editForm.value.validate()
@@ -127,6 +158,7 @@
         emit('confirm', {
             title: newTitle.value.trim(),
             description: newDesc.value.trim(),
+            event_date: toDateOnly(archiveDate.value),
             img: galleryUrls.value,
             galleryFiles: Array.isArray(galleryFiles.value) ? galleryFiles.value : [],
             teaser_img: props.post?.teaser_img ?? null,
