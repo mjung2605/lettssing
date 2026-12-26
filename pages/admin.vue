@@ -32,7 +32,7 @@
         <h1>Admin-Seite</h1>
         <v-btn variant="outlined" @click="logout">Abmelden</v-btn>
         </div>
-        <p class="pt-4">Hi! Das hier ist das "Kontrollzentrum" der Lett's Sing-Webseite. Hier kannst du neue Blog-Artikel erstellen oder alte Artikel aktualisieren oder löschen.</p>
+        <p class="pt-4">Hi! Das hier ist das "Kontrollzentrum" der Lett's Sing-Webseite. Hier kannst du die Artikel und ihre Bildergalerien verwalten oder Einträge des Vorstands oder des Bilderkarussells der Startseite bearbeiten.</p>
  
 
         <v-snackbar
@@ -49,8 +49,8 @@
             <v-expansion-panel title="Beiträge verwalten">
                 <v-expansion-panel-text>
         <h2 class="pt-12">Neuen Blog-Artikel erstellen</h2>
-        <p class="pt-4">Hier wählst du zunächst einen passenden <b>Titel</b> für den Artikel und schreibst dann in der <b>Beschreibung</b> auf, was passiert ist, was ihr gemacht habt, wie viel Spaß es gemacht hat...
-            Du solltest außerdem für jeden Artikel ein <b>Vorschaubild</b> auswählen, welches dann auf der Homepage als Erstes (neben dem Titel) angezeigt wird. Wähle etwas, was das Event gut repräsentiert! 
+        <p class="pt-4">Hier wählst du zunächst einen passenden <b>Titel</b> für den Artikel und schreibst dann in der <b>Beschreibung</b> auf, was passiert ist oder was passieren wird...
+            Du solltest außerdem für jeden Artikel ein <b>Vorschaubild</b> auswählen, welches dann auf der Homepage als Erstes (neben dem Titel) angezeigt wird. Wähle etwas, was das Event gut repräsentiert! Außerdem kann optional ein Bild eines QR-Codes zum Ticketkauf hinzugefügt werden.
             Im Anschluss können in der <b>Bildergalerie</b> noch weitere Fotos oder Videos des Events hinzugefügt werden.</p>
 
 
@@ -359,6 +359,126 @@
                     </v-dialog>
                 </v-expansion-panel-text>
             </v-expansion-panel>
+
+            <v-expansion-panel title="Home: Karussellbilder verwalten">
+                <v-expansion-panel-text>
+                    <p class="mb-4">Hier kannst du Bilder des Karussells auf der Startseite (die rotierenden Bilder oben) hinzufügen, ersetzen und entfernen. Ziehe Karten an die gewünschte Stelle, um die Reihenfolge zu ändern.</p>
+                    <v-file-input
+                        v-model="carouselImageFiles"
+                        label="Karussellbilder hinzufügen"
+                        accept="image/*"
+                        multiple
+                        clearable
+                        variant="solo"
+                        :disabled="isUploadingCarouselImages || isDeletingCarouselImage || isOrderingCarouselImages"
+                    />
+                    <div class="d-flex justify-end mb-4">
+                        <v-btn
+                            color="primary"
+                            :loading="isUploadingCarouselImages"
+                            :disabled="isUploadingCarouselImages || isDeletingCarouselImage || isOrderingCarouselImages || !carouselImageFiles?.length"
+                            @click="uploadCarouselImages"
+                        >
+                            Hochladen
+                        </v-btn>
+                    </div>
+                    <v-alert v-if="carouselImagesError" type="error" class="mb-4">
+                        {{ carouselImagesError.data?.statusMessage ?? 'Die Karussellbilder konnten nicht geladen werden.' }}
+                        Für die Anzeige muss der Bucket das Auflisten der Objekte erlauben.
+                    </v-alert>
+                    <v-progress-circular v-else-if="!carouselImagesData" indeterminate color="primary" />
+                    <v-alert v-else-if="!carouselImagesData.length" type="info" class="mb-4">
+                        Im Karussell wurden keine Bilder gefunden.
+                    </v-alert>
+                    <v-row v-else>
+                        <v-col
+                            v-for="image in carouselImagesData"
+                            :key="image.path"
+                            cols="12"
+                            sm="6"
+                            md="4"
+                            class="carousel-order-item"
+                            :class="{
+                                'carousel-order-item--dragging': draggedCarouselImagePath === image.path,
+                                'carousel-order-item--drop-target': draggedOverCarouselImagePath === image.path
+                            }"
+                            :draggable="!isUploadingCarouselImages && !isDeletingCarouselImage && !isOrderingCarouselImages"
+                            @dragstart="startCarouselImageDrag(image, $event)"
+                            @dragover.prevent="draggedOverCarouselImagePath = image.path"
+                            @dragleave="clearCarouselDropTarget(image.path)"
+                            @drop.prevent="dropCarouselImage(image)"
+                            @dragend="clearCarouselDrag"
+                        >
+                            <v-card variant="outlined">
+                                <v-img
+                                    :src="image.url"
+                                    :alt="`Startseitenbild ${image.path}`"
+                                    :aspect-ratio="carouselPreviewAspectRatio"
+                                    cover
+                                />
+                                <v-card-text class="pb-0 text-truncate">{{ image.path }}</v-card-text>
+                                <v-card-text class="pt-2">
+                                    <v-file-input
+                                        v-model="carouselReplacementFiles[image.path]"
+                                        label="Bild ersetzen"
+                                        accept="image/*"
+                                        density="compact"
+                                        hide-details
+                                        clearable
+                                        :disabled="isUploadingCarouselImages || isDeletingCarouselImage || isOrderingCarouselImages"
+                                    />
+                                </v-card-text>
+                                <v-card-actions>
+                                    <v-spacer />
+                                    <v-btn
+                                        color="primary"
+                                        variant="text"
+                                        :loading="replacingCarouselImagePath === image.path"
+                                        :disabled="isUploadingCarouselImages || isDeletingCarouselImage || isOrderingCarouselImages || !getCarouselReplacementFile(image.path)"
+                                        @click="replaceCarouselImage(image)"
+                                    >
+                                        Ersetzen
+                                    </v-btn>
+                                    <v-btn
+                                        color="error"
+                                        variant="text"
+                                        :disabled="isUploadingCarouselImages || isDeletingCarouselImage || isOrderingCarouselImages"
+                                        @click="openCarouselImageDeleteDialog(image)"
+                                    >
+                                        Löschen
+                                    </v-btn>
+                                </v-card-actions>
+                            </v-card>
+                        </v-col>
+                    </v-row>
+                    <v-dialog v-model="isCarouselImageDeleteDialogOpen" max-width="500" persistent>
+                        <v-card title="Karussellbild löschen?">
+                            <v-card-text>
+                                Das Bild wird dauerhaft aus dem Karussell entfernt.
+                            </v-card-text>
+                            <v-card-actions>
+                                <v-spacer />
+                                <v-btn
+                                    variant="text"
+                                    :disabled="isDeletingCarouselImage"
+                                    @click="closeCarouselImageDeleteDialog"
+                                >
+                                    Abbrechen
+                                </v-btn>
+                                <v-btn
+                                    color="error"
+                                    variant="elevated"
+                                    :loading="isDeletingCarouselImage"
+                                    :disabled="isDeletingCarouselImage"
+                                    @click="deleteCarouselImage"
+                                >
+                                    Löschen
+                                </v-btn>
+                            </v-card-actions>
+                        </v-card>
+                    </v-dialog>
+                </v-expansion-panel-text>
+            </v-expansion-panel>
         </v-expansion-panels>
         </template>
 
@@ -377,6 +497,7 @@
     const authReady = useState('supabase-auth-ready')
     const authLoadError = useState('supabase-auth-error')
     const clientReady = ref(false)
+    const carouselPreviewAspectRatio = ref(16 / 9)
     const email = ref('')
     const password = ref('')
     const loginError = ref('')
@@ -384,7 +505,17 @@
 
     onMounted(() => {
         clientReady.value = true
+        updateCarouselPreviewAspectRatio()
+        window.addEventListener('resize', updateCarouselPreviewAspectRatio)
     })
+
+    onBeforeUnmount(() => {
+        window.removeEventListener('resize', updateCarouselPreviewAspectRatio)
+    })
+
+    function updateCarouselPreviewAspectRatio() {
+        carouselPreviewAspectRatio.value = document.documentElement.clientWidth / 430
+    }
 
     // upload logic
     const createForm = ref(null)
@@ -530,10 +661,13 @@
         return urls
     }
 
-    async function uploadFile(bucket, folder, file, uploadedFiles) {
-        const isImage = file.type.startsWith('image/') ||
+    function isImageFile(file) {
+        return file.type.startsWith('image/') ||
             /\.(avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$/i.test(file.name)
-        const fileToUpload = isImage
+    }
+
+    async function uploadFile(bucket, folder, file, uploadedFiles) {
+        const fileToUpload = isImageFile(file)
             ? await convertImageToWebp(file)
             : file
         const year = new Date().getFullYear()
@@ -591,6 +725,11 @@
     // fetch logic
     const { data: posts } = await useFetch('/api/posts');
     const { data: peopleData, error: peopleError } = await useFetch('/api/people')
+    const {
+        data: carouselImagesData,
+        error: carouselImagesError,
+        refresh: refreshCarouselImages
+    } = await useFetch('/api/carousel-images')
     const editablePeople = ref([])
     const savingPersonId = ref(null)
     const personPendingDeletion = ref(null)
@@ -599,12 +738,275 @@
     const isDeletingPerson = ref(false)
     const newPerson = ref({ name: '', role: '', isGroup: false, imageFile: null })
     const isAddingPerson = ref(false)
+    const carouselImageFiles = ref([])
+    const isUploadingCarouselImages = ref(false)
+    const carouselImagePendingDeletion = ref(null)
+    const isCarouselImageDeleteDialogOpen = ref(false)
+    const isDeletingCarouselImage = ref(false)
+    const carouselReplacementFiles = ref({})
+    const replacingCarouselImagePath = ref(null)
+    const isOrderingCarouselImages = ref(false)
+    const draggedCarouselImagePath = ref(null)
+    const draggedOverCarouselImagePath = ref(null)
 
     watch(peopleData, (people) => {
         editablePeople.value = Array.isArray(people)
             ? people.map(person => ({ ...person, imageFile: null }))
             : []
     }, { immediate: true })
+
+    async function uploadCarouselImages() {
+        if (isUploadingCarouselImages.value || isDeletingCarouselImage.value || isOrderingCarouselImages.value) return
+        const files = Array.isArray(carouselImageFiles.value)
+            ? carouselImageFiles.value
+            : [carouselImageFiles.value].filter(Boolean)
+        if (!files.length) return
+        if (files.some(file => !isImageFile(file))) {
+            feedbackType.value = 'error'
+            feedback.value = 'Bitte wähle ausschließlich Bilddateien für das Startseitenkarussell aus.'
+            return
+        }
+
+        isUploadingCarouselImages.value = true
+        const uploadedFiles = []
+        try {
+            await uploadFiles('carousel_images', '', files, uploadedFiles)
+            carouselImageFiles.value = []
+            let refreshFailed = false
+            try {
+                await refreshCarouselImages()
+            } catch (error) {
+                console.error('Die Karussellliste konnte nach dem Hochladen nicht aktualisiert werden:', error)
+                refreshFailed = true
+            }
+            if (refreshFailed || carouselImagesError.value) {
+                feedbackType.value = 'warning'
+                feedback.value = 'Die Bilder wurden hochgeladen, aber die Karussellliste konnte nicht aktualisiert werden.'
+            } else {
+                const uploadedPaths = new Set(uploadedFiles.map(file => file.path))
+                const currentImages = carouselImagesData.value ?? []
+                const newImages = currentImages.filter(image => uploadedPaths.has(image.path))
+                const existingImages = currentImages.filter(image => !uploadedPaths.has(image.path))
+                if (newImages.length !== uploadedFiles.length) {
+                    feedbackType.value = 'warning'
+                    feedback.value = 'Die Bilder wurden hochgeladen, aber die Karussellliste enthält nicht alle neuen Bilder.'
+                } else {
+                    const orderSaved = await saveCarouselImageOrder([...existingImages, ...newImages], true)
+                    if (orderSaved) {
+                        feedbackType.value = 'success'
+                        feedback.value = 'Die Karussellbilder wurden hochgeladen.'
+                    } else {
+                        feedbackType.value = 'warning'
+                        feedback.value = 'Die Bilder wurden hochgeladen, aber ihre Position konnte nicht gespeichert werden. Prüfe die Storage-UPDATE-Policy.'
+                    }
+                }
+            }
+        } catch (error) {
+            await removeUploadedFiles(uploadedFiles)
+            console.error('Fehler beim Hochladen der Startseitenbilder:', error)
+            feedbackType.value = 'error'
+            feedback.value = error?.message ?? 'Die Karussellbilder konnten nicht hochgeladen werden.'
+        } finally {
+            isUploadingCarouselImages.value = false
+        }
+    }
+
+    function getCarouselReplacementFile(path) {
+        const selected = carouselReplacementFiles.value[path]
+        return Array.isArray(selected) ? selected[0] : selected
+    }
+
+    function openCarouselImageDeleteDialog(image) {
+        carouselImagePendingDeletion.value = image
+        isCarouselImageDeleteDialogOpen.value = true
+    }
+
+    function closeCarouselImageDeleteDialog() {
+        if (isDeletingCarouselImage.value) return
+        isCarouselImageDeleteDialogOpen.value = false
+        carouselImagePendingDeletion.value = null
+    }
+
+    function startCarouselImageDrag(image, event) {
+        if (isUploadingCarouselImages.value || isDeletingCarouselImage.value || isOrderingCarouselImages.value) {
+            event.preventDefault()
+            return
+        }
+
+        draggedCarouselImagePath.value = image.path
+        event.dataTransfer?.setData('text/plain', image.path)
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+    }
+
+    function clearCarouselDropTarget(path) {
+        if (draggedOverCarouselImagePath.value === path) draggedOverCarouselImagePath.value = null
+    }
+
+    function clearCarouselDrag() {
+        draggedCarouselImagePath.value = null
+        draggedOverCarouselImagePath.value = null
+    }
+
+    async function dropCarouselImage(targetImage) {
+        const sourcePath = draggedCarouselImagePath.value
+        const currentImages = carouselImagesData.value ?? []
+        const sourceIndex = currentImages.findIndex(image => image.path === sourcePath)
+        const targetIndex = currentImages.findIndex(image => image.path === targetImage.path)
+        if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) {
+            clearCarouselDrag()
+            return
+        }
+
+        const reorderedImages = [...currentImages]
+        const [movedImage] = reorderedImages.splice(sourceIndex, 1)
+        reorderedImages.splice(targetIndex, 0, movedImage)
+        await saveCarouselImageOrder(reorderedImages)
+        clearCarouselDrag()
+    }
+
+    async function saveCarouselImageOrder(images, allowUploadInProgress = false) {
+        if (
+            isOrderingCarouselImages.value ||
+            (isUploadingCarouselImages.value && !allowUploadInProgress) ||
+            isDeletingCarouselImage.value
+        ) return false
+
+        isOrderingCarouselImages.value = true
+        const storage = $supabase.storage.from('carousel_images')
+        const reorderedImages = images.map(image => ({ ...image }))
+        const movedObjects = []
+        carouselImagesData.value = reorderedImages
+
+        try {
+            for (let index = 0; index < reorderedImages.length; index++) {
+                const image = reorderedImages[index]
+                const fileName = image.path.split('/').pop() ?? ''
+                const extension = fileName.match(/\.[a-z0-9]+$/i)?.[0] ?? ''
+                const newPath = `${String(index + 1).padStart(2, '0')}-${crypto.randomUUID()}${extension}`
+                const { error } = await storage.move(image.path, newPath)
+                if (error) throw error
+
+                movedObjects.push({ from: image.path, to: newPath })
+                image.path = newPath
+                image.url = storage.getPublicUrl(newPath).data.publicUrl
+                carouselImagesData.value = [...reorderedImages]
+            }
+
+            feedbackType.value = 'success'
+            feedback.value = 'Die Reihenfolge der Karussellbilder wurde gespeichert.'
+        } catch (error) {
+            console.error('Die Reihenfolge der Karussellbilder konnte nicht gespeichert werden:', error)
+            for (const movedObject of movedObjects.reverse()) {
+                try {
+                    const { error: rollbackError } = await storage.move(movedObject.to, movedObject.from)
+                    if (rollbackError) {
+                        console.error('Ein Karussellbild konnte nach einem Sortierfehler nicht zurückverschoben werden:', rollbackError)
+                    }
+                } catch (rollbackError) {
+                    console.error('Ein Karussellbild konnte nach einem Sortierfehler nicht zurückverschoben werden:', rollbackError)
+                }
+            }
+
+            try {
+                await refreshCarouselImages()
+            } catch (refreshError) {
+                console.error('Die Karussellliste konnte nach einem Sortierfehler nicht neu geladen werden:', refreshError)
+            }
+            feedbackType.value = 'error'
+            feedback.value = 'Die Reihenfolge konnte nicht gespeichert werden. Prüfe die Storage-UPDATE-Policy.'
+            return false
+        } finally {
+            isOrderingCarouselImages.value = false
+        }
+        return true
+    }
+
+    async function replaceCarouselImage(image) {
+        const file = getCarouselReplacementFile(image.path)
+        if (!file || isUploadingCarouselImages.value || isDeletingCarouselImage.value || isOrderingCarouselImages.value) return
+        if (!isImageFile(file)) {
+            feedbackType.value = 'error'
+            feedback.value = 'Bitte wähle eine Bilddatei als Ersatz aus.'
+            return
+        }
+
+        const previousIndex = (carouselImagesData.value ?? []).findIndex(entry => entry.path === image.path)
+        isUploadingCarouselImages.value = true
+        replacingCarouselImagePath.value = image.path
+        const uploadedFiles = []
+        let oldImageRemoved = false
+        try {
+            await uploadFile('carousel_images', '', file, uploadedFiles)
+            const { error } = await $supabase.storage.from('carousel_images').remove([image.path])
+            if (error) throw error
+            oldImageRemoved = true
+            delete carouselReplacementFiles.value[image.path]
+        } catch (error) {
+            if (!oldImageRemoved) await removeUploadedFiles(uploadedFiles)
+            console.error('Fehler beim Ersetzen eines Startseitenbilds:', error)
+            feedbackType.value = 'error'
+            feedback.value = error?.message ?? 'Das Karussellbild konnte nicht ersetzt werden.'
+            return
+        } finally {
+            if (!oldImageRemoved) {
+                isUploadingCarouselImages.value = false
+                replacingCarouselImagePath.value = null
+            }
+        }
+
+        const replacementPath = uploadedFiles[0].path
+        const orderedImages = (carouselImagesData.value ?? []).filter(entry => entry.path !== image.path)
+        const replacementImage = {
+            path: replacementPath,
+            url: $supabase.storage.from('carousel_images').getPublicUrl(replacementPath).data.publicUrl
+        }
+        const targetIndex = previousIndex < 0 ? orderedImages.length : Math.min(previousIndex, orderedImages.length)
+        orderedImages.splice(targetIndex, 0, replacementImage)
+        const orderSaved = await saveCarouselImageOrder(orderedImages, true)
+        if (orderSaved) {
+            feedbackType.value = 'success'
+            feedback.value = 'Das Karussellbild wurde ersetzt.'
+        } else {
+            feedbackType.value = 'warning'
+            feedback.value = 'Das Bild wurde ersetzt, aber seine bisherige Position konnte nicht gespeichert werden.'
+        }
+        isUploadingCarouselImages.value = false
+        replacingCarouselImagePath.value = null
+    }
+
+    async function deleteCarouselImage() {
+        const image = carouselImagePendingDeletion.value
+        if (!image || isDeletingCarouselImage.value || isUploadingCarouselImages.value || isOrderingCarouselImages.value) return
+
+        isDeletingCarouselImage.value = true
+        try {
+            const { error } = await $supabase.storage.from('carousel_images').remove([image.path])
+            if (error) throw error
+
+            isCarouselImageDeleteDialogOpen.value = false
+            carouselImagePendingDeletion.value = null
+            let refreshFailed = false
+            try {
+                await refreshCarouselImages()
+            } catch (error) {
+                console.error('Die Karussellliste konnte nach dem Löschen nicht aktualisiert werden:', error)
+                refreshFailed = true
+            }
+            if (refreshFailed || carouselImagesError.value) {
+                feedbackType.value = 'warning'
+                feedback.value = 'Das Bild wurde gelöscht, aber die Karussellliste konnte nicht aktualisiert werden.'
+            } else {
+                feedbackType.value = 'success'
+                feedback.value = 'Das Karussellbild wurde gelöscht.'
+            }
+        } catch (error) {
+            console.error('Fehler beim Löschen eines Startseitenbilds:', error)
+            feedbackType.value = 'error'
+            feedback.value = error?.message ?? 'Das Karussellbild konnte nicht gelöscht werden.'
+        } finally {
+            isDeletingCarouselImage.value = false
+        }
+    }
 
     function setPersonGroup(person, isGroup) {
         if (isGroup) {
@@ -927,6 +1329,23 @@
 </script>
 
 <style scoped>
+.carousel-order-item {
+    cursor: grab;
+}
+
+.carousel-order-item:active {
+    cursor: grabbing;
+}
+
+.carousel-order-item--dragging {
+    opacity: 0.45;
+}
+
+.carousel-order-item--drop-target :deep(.v-card) {
+    outline: 2px solid rgb(var(--v-theme-primary));
+    outline-offset: -2px;
+}
+
 .board-image-wrapper {
     position: relative;
 }
