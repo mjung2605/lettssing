@@ -45,6 +45,9 @@
             {{ feedback }}
         </v-snackbar>
 
+        <v-expansion-panels class="mt-8">
+            <v-expansion-panel title="Beiträge verwalten">
+                <v-expansion-panel-text>
         <h2 class="pt-12">Neuen Blog-Artikel erstellen</h2>
         <p class="pt-4">Hier wählst du zunächst einen passenden <b>Titel</b> für den Artikel und schreibst dann in der <b>Beschreibung</b> auf, was passiert ist, was ihr gemacht habt, wie viel Spaß es gemacht hat...
             Du solltest außerdem für jeden Artikel ein <b>Vorschaubild</b> auswählen, welches dann auf der Homepage als Erstes (neben dem Titel) angezeigt wird. Wähle etwas, was das Event gut repräsentiert! 
@@ -186,6 +189,177 @@
 
 
         </v-container>
+                </v-expansion-panel-text>
+            </v-expansion-panel>
+
+            <v-expansion-panel title="Über uns: Vorstand und Bilder bearbeiten">
+                <v-expansion-panel-text>
+                    <p class="mb-4">Hier kannst du Namen, Rollen und Bilder der Vorstandsmitglieder sowie die Gruppenbilder anpassen.</p>
+                    <v-card variant="outlined" class="pa-4 mb-4">
+                        <h3 class="mb-2">Bild/Instanz hinzufügen</h3>
+                        <v-checkbox
+                            v-model="newPerson.isGroup"
+                            label="Gruppenfoto"
+                            density="compact"
+                            hide-details
+                            class="mb-2"
+                            @update:model-value="setNewPersonGroup"
+                        />
+                        <v-row dense>
+                            <v-col cols="12" sm="6">
+                                <v-text-field
+                                    v-model="newPerson.name"
+                                    label="Name"
+                                    variant="solo"
+                                    :disabled="newPerson.isGroup"
+                                />
+                            </v-col>
+                            <v-col cols="12" sm="6">
+                                <v-text-field
+                                    v-model="newPerson.role"
+                                    label="Rolle"
+                                    variant="solo"
+                                    :disabled="newPerson.isGroup"
+                                />
+                            </v-col>
+                            <v-col cols="12">
+                                <v-file-input
+                                    v-model="newPerson.imageFile"
+                                    label="Bild"
+                                    accept="image/*"
+                                    variant="solo"
+                                    clearable
+                                />
+                            </v-col>
+                            <v-col cols="12" class="d-flex justify-end">
+                                <v-btn
+                                    color="primary"
+                                    :loading="isAddingPerson"
+                                    :disabled="isAddingPerson || savingPersonId !== null || isDeletingPerson"
+                                    @click="addPerson"
+                                >
+                                    Hinzufügen
+                                </v-btn>
+                            </v-col>
+                        </v-row>
+                    </v-card>
+                    <v-alert v-if="peopleError" type="error" class="mb-4">
+                        {{ peopleError.data?.statusMessage ?? 'Die Vorstands-Daten konnten nicht geladen werden.' }}
+                    </v-alert>
+                    <v-progress-circular v-else-if="!peopleData" indeterminate color="primary" />
+                    <v-alert v-else-if="!editablePeople.length" type="info">
+                        Es wurden keine Vorstandseinträge gefunden.
+                    </v-alert>
+                    <v-row v-else>
+                        <v-col v-for="person in editablePeople" :key="person.id" cols="12">
+                            <v-card variant="outlined" class="pa-4">
+                                <v-row align="center">
+                                    <v-col cols="12" sm="4" md="3">
+                                        <div class="board-image-wrapper">
+                                            <v-img
+                                                :src="person.img || '/images/placeholder.png'"
+                                                :alt="person.name || (person.isGroup ? 'Gruppenbild' : 'Vorstandsfoto')"
+                                                aspect-ratio="4/3"
+                                                cover
+                                            />
+                                        </div>
+                                    </v-col>
+                                    <v-col cols="12" sm="8" md="9">
+                                        <v-checkbox
+                                            v-model="person.isGroup"
+                                            label="Gruppenfoto"
+                                            density="compact"
+                                            hide-details
+                                            class="mb-2"
+                                            @update:model-value="setPersonGroup(person, $event)"
+                                        />
+                                        <v-row dense>
+                                            <v-col cols="12" sm="6">
+                                                <v-text-field
+                                                    v-model="person.name"
+                                                    label="Name"
+                                                    variant="solo"
+                                                    :disabled="person.isGroup"
+                                                />
+                                            </v-col>
+                                            <v-col cols="12" sm="6">
+                                                <v-text-field
+                                                    v-model="person.role"
+                                                    label="Rolle"
+                                                    variant="solo"
+                                                    :disabled="person.isGroup"
+                                                />
+                                            </v-col>
+                                        </v-row>
+                                        <v-file-input
+                                            v-model="person.imageFile"
+                                            label="Bild ersetzen"
+                                            accept="image/*"
+                                            variant="solo"
+                                            clearable
+                                        />
+                                        <v-btn
+                                            color="primary"
+                                            :loading="savingPersonId === person.id"
+                                            :disabled="savingPersonId !== null || isAddingPerson || isDeletingPerson"
+                                            @click="savePerson(person)"
+                                        >
+                                            Änderungen speichern
+                                        </v-btn>
+                                        <v-btn
+                                            v-if="person.img"
+                                            color="error"
+                                            variant="text"
+                                            :disabled="savingPersonId !== null || isAddingPerson || isDeletingPerson"
+                                            @click="openPersonImageDeleteDialog(person)"
+                                        >
+                                            Bild entfernen
+                                        </v-btn>
+                                        <v-btn
+                                            color="error"
+                                            variant="text"
+                                            :disabled="isDeletingPerson || savingPersonId !== null || isAddingPerson"
+                                            @click="openPersonDeleteDialog(person)"
+                                        >
+                                            Eintrag entfernen
+                                        </v-btn>
+                                    </v-col>
+                                </v-row>
+                            </v-card>
+                        </v-col>
+                    </v-row>
+                    <v-dialog v-model="isPersonDeleteDialogOpen" max-width="500" persistent>
+                        <v-card :title="pendingPersonAction === 'image' ? 'Bild entfernen?' : 'Eintrag entfernen?'">
+                            <v-card-text v-if="pendingPersonAction === 'image'">
+                                Das Bild wird dauerhaft aus dem Eintrag entfernt. Der Vorstandseintrag bleibt bestehen.
+                            </v-card-text>
+                            <v-card-text v-else>
+                                Soll dieser Eintrag wirklich vollständig entfernt werden? Das Bild wird ebenfalls aus dem Storage gelöscht.
+                            </v-card-text>
+                            <v-card-actions>
+                                <v-spacer />
+                                <v-btn
+                                    variant="text"
+                                    :disabled="isDeletingPerson || savingPersonId !== null"
+                                    @click="closePersonDeleteDialog"
+                                >
+                                    Abbrechen
+                                </v-btn>
+                                <v-btn
+                                    color="error"
+                                    variant="elevated"
+                                    :loading="pendingPersonAction === 'image' ? savingPersonId === personPendingDeletion?.id : isDeletingPerson"
+                                    :disabled="isDeletingPerson || (pendingPersonAction === 'image' && savingPersonId !== null)"
+                                    @click="confirmPersonAction"
+                                >
+                                    {{ pendingPersonAction === 'image' ? 'Bild entfernen' : 'Eintrag entfernen' }}
+                                </v-btn>
+                            </v-card-actions>
+                        </v-card>
+                    </v-dialog>
+                </v-expansion-panel-text>
+            </v-expansion-panel>
+        </v-expansion-panels>
         </template>
 
 
@@ -198,6 +372,7 @@
     import { formatDateForDisplay, formatStoredDate, toDateOnly, toLocalDate } from '~/utils/datePicker'
 
     const { $supabase } = useNuxtApp()
+    const runtimeConfig = useRuntimeConfig()
     const authUser = useState('supabase-user')
     const authReady = useState('supabase-auth-ready')
     const authLoadError = useState('supabase-auth-error')
@@ -415,6 +590,247 @@
 
     // fetch logic
     const { data: posts } = await useFetch('/api/posts');
+    const { data: peopleData, error: peopleError } = await useFetch('/api/people')
+    const editablePeople = ref([])
+    const savingPersonId = ref(null)
+    const personPendingDeletion = ref(null)
+    const pendingPersonAction = ref('entry')
+    const isPersonDeleteDialogOpen = ref(false)
+    const isDeletingPerson = ref(false)
+    const newPerson = ref({ name: '', role: '', isGroup: false, imageFile: null })
+    const isAddingPerson = ref(false)
+
+    watch(peopleData, (people) => {
+        editablePeople.value = Array.isArray(people)
+            ? people.map(person => ({ ...person, imageFile: null }))
+            : []
+    }, { immediate: true })
+
+    function setPersonGroup(person, isGroup) {
+        if (isGroup) {
+            person.name = ''
+            person.role = ''
+        }
+    }
+
+    function setNewPersonGroup(isGroup) {
+        if (isGroup) {
+            newPerson.value.name = ''
+            newPerson.value.role = ''
+        }
+    }
+
+    async function addPerson() {
+        if (isAddingPerson.value || savingPersonId.value !== null || isDeletingPerson.value) return
+
+        const imageFile = Array.isArray(newPerson.value.imageFile)
+            ? newPerson.value.imageFile[0]
+            : newPerson.value.imageFile
+        if (!imageFile) {
+            feedbackType.value = 'error'
+            feedback.value = 'Bitte wähle ein Bild aus.'
+            return
+        }
+        if (!newPerson.value.isGroup && (!newPerson.value.name.trim() || !newPerson.value.role.trim())) {
+            feedbackType.value = 'error'
+            feedback.value = 'Bitte gib Name und Rolle an oder markiere den Eintrag als Gruppenfoto.'
+            return
+        }
+
+        isAddingPerson.value = true
+        feedback.value = ''
+        const uploadedFiles = []
+
+        try {
+            const imageUrl = await uploadFile('people', '', imageFile, uploadedFiles)
+            const createdPerson = await $fetch('/api/people', {
+                method: 'POST',
+                headers: await authHeaders(),
+                body: {
+                    img: imageUrl,
+                    name: newPerson.value.isGroup ? '' : newPerson.value.name.trim(),
+                    role: newPerson.value.isGroup ? '' : newPerson.value.role.trim(),
+                    isGroup: newPerson.value.isGroup
+                }
+            })
+
+            editablePeople.value.push({ ...createdPerson, imageFile: null })
+            newPerson.value = { name: '', role: '', isGroup: false, imageFile: null }
+            feedbackType.value = 'success'
+            feedback.value = 'Der Eintrag wurde hinzugefügt.'
+        } catch (error) {
+            await removeUploadedFiles(uploadedFiles)
+            console.error('Fehler beim Hinzufügen eines Vorstandseintrags:', error)
+            feedbackType.value = 'error'
+            feedback.value = error?.data?.statusMessage ?? error?.message ?? 'Der Eintrag konnte nicht hinzugefügt werden.'
+        } finally {
+            isAddingPerson.value = false
+        }
+    }
+
+    async function savePerson(person, removeImage = false) {
+        if (savingPersonId.value !== null || isAddingPerson.value || isDeletingPerson.value) return false
+        if (!person.isGroup && (!person.name?.trim() || !person.role?.trim())) {
+            feedbackType.value = 'error'
+            feedback.value = 'Bitte gib Name und Rolle an oder markiere den Eintrag als Gruppenfoto.'
+            return false
+        }
+
+        savingPersonId.value = person.id
+        feedback.value = ''
+        const uploadedFiles = []
+
+        try {
+            const previousImageUrl = person.img
+            const imageFile = Array.isArray(person.imageFile) ? person.imageFile[0] : person.imageFile
+            let imageUrl = person.img
+            if (removeImage) {
+                imageUrl = null
+            } else if (imageFile) {
+                imageUrl = await uploadFile('people', '', imageFile, uploadedFiles)
+            }
+            const updatedPerson = await $fetch(`/api/people/${person.id}`, {
+                method: 'PUT',
+                headers: await authHeaders(),
+                body: {
+                    img: imageUrl,
+                    name: person.isGroup ? '' : person.name,
+                    role: person.isGroup ? '' : person.role,
+                    isGroup: person.isGroup
+                }
+            })
+
+            let previousImageDeleted = true
+            if (previousImageUrl && previousImageUrl !== imageUrl) {
+                previousImageDeleted = await deletePeopleStorageImage(previousImageUrl, person.id)
+            }
+
+            Object.assign(person, updatedPerson, { imageFile: null })
+            feedbackType.value = previousImageDeleted ? 'success' : 'warning'
+            feedback.value = previousImageDeleted
+                ? removeImage
+                    ? 'Das Bild wurde entfernt.'
+                    : 'Die Vorstandsdaten wurden erfolgreich gespeichert.'
+                : 'Die Vorstandsdaten wurden gespeichert, aber das alte Bild konnte nicht aus dem Storage gelöscht werden.'
+            return true
+        } catch (error) {
+            await removeUploadedFiles(uploadedFiles)
+            console.error('Fehler beim Speichern der Vorstandsdaten:', error)
+            feedbackType.value = 'error'
+            feedback.value = error?.data?.statusMessage ?? error?.message ?? 'Die Vorstandsdaten konnten nicht gespeichert werden.'
+            return false
+        } finally {
+            savingPersonId.value = null
+        }
+    }
+
+    function openPersonDeleteDialog(person) {
+        personPendingDeletion.value = person
+        pendingPersonAction.value = 'entry'
+        isPersonDeleteDialogOpen.value = true
+    }
+
+    function openPersonImageDeleteDialog(person) {
+        personPendingDeletion.value = person
+        pendingPersonAction.value = 'image'
+        isPersonDeleteDialogOpen.value = true
+    }
+
+    function closePersonDeleteDialog() {
+        if (isDeletingPerson.value || savingPersonId.value !== null) return
+        isPersonDeleteDialogOpen.value = false
+        personPendingDeletion.value = null
+        pendingPersonAction.value = 'entry'
+    }
+
+    async function confirmPersonAction() {
+        if (pendingPersonAction.value === 'image') {
+            const removed = await savePerson(personPendingDeletion.value, true)
+            if (removed) closePersonDeleteDialog()
+            return
+        }
+
+        await deletePersonEntry()
+    }
+
+    async function deletePersonEntry() {
+        const person = personPendingDeletion.value
+        if (!person || isDeletingPerson.value || savingPersonId.value !== null || isAddingPerson.value) return
+
+        isDeletingPerson.value = true
+        feedback.value = ''
+        try {
+            const result = await $fetch(`/api/people/${person.id}`, {
+                method: 'DELETE',
+                headers: await authHeaders()
+            })
+            editablePeople.value = editablePeople.value.filter(item => item.id !== person.id)
+            isPersonDeleteDialogOpen.value = false
+            personPendingDeletion.value = null
+            pendingPersonAction.value = 'entry'
+            feedbackType.value = result.imageStillUsed
+                ? 'info'
+                : result.storageDeleted ? 'success' : 'warning'
+            feedback.value = result.imageStillUsed
+                ? 'Der Eintrag wurde entfernt. Das Bild bleibt erhalten, weil es noch von einem anderen Eintrag verwendet wird.'
+                : result.storageDeleted
+                    ? 'Der Eintrag und sein Bild wurden entfernt.'
+                    : 'Der Eintrag wurde entfernt, aber das Bild konnte nicht aus dem Storage gelöscht werden.'
+        } catch (error) {
+            console.error('Fehler beim Entfernen des Vorstandseintrags:', error)
+            feedbackType.value = 'error'
+            feedback.value = error?.data?.statusMessage ?? error?.message ?? 'Der Eintrag konnte nicht entfernt werden.'
+        } finally {
+            isDeletingPerson.value = false
+        }
+    }
+
+    async function deletePeopleStorageImage(imageUrl, exceptPersonId) {
+        const path = getPeopleStoragePath(imageUrl)
+        if (!path) {
+            console.error('Das alte Bild liegt nicht in einem erkannten öffentlichen people-Bucket-Pfad:', imageUrl)
+            return false
+        }
+
+        try {
+            const { data: references, error: referenceError } = await $supabase
+                .from('people')
+                .select('id')
+                .eq('img', imageUrl)
+                .neq('id', exceptPersonId)
+                .limit(1)
+            if (referenceError) {
+                console.error('Andere Verwendungen des Bildes konnten nicht geprüft werden:', referenceError)
+                return false
+            }
+            if (references?.length) return true
+
+            const { error } = await $supabase.storage.from('people').remove([path])
+            if (error) {
+                console.error('Das alte Bild konnte nicht aus dem people-Storage gelöscht werden:', error)
+                return false
+            }
+        } catch (error) {
+            console.error('Das alte Bild konnte nicht aus dem people-Storage gelöscht werden:', error)
+            return false
+        }
+
+        return true
+    }
+
+    function getPeopleStoragePath(imageUrl) {
+        try {
+            const url = new URL(imageUrl)
+            const supabaseOrigin = new URL(runtimeConfig.public.SUPABASE_URL).origin
+            const prefix = '/storage/v1/object/public/people/'
+            if (url.origin !== supabaseOrigin || !url.pathname.startsWith(prefix)) return null
+
+            const path = decodeURIComponent(url.pathname.slice(prefix.length))
+            return path && !path.split('/').includes('..') ? path : null
+        } catch {
+            return null
+        }
+    }
 
 
     // select post for update and delete:
@@ -509,3 +925,31 @@
 
 
 </script>
+
+<style scoped>
+.board-image-wrapper {
+    position: relative;
+}
+
+.board-image-delete {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}
+
+.board-image-wrapper:hover .board-image-delete,
+.board-image-wrapper:focus-within .board-image-delete {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (hover: none) {
+    .board-image-delete {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+</style>
