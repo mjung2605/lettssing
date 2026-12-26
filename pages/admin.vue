@@ -288,7 +288,9 @@
     }
 
     async function uploadFile(bucket, folder, file, uploadedFiles) {
-        const fileToUpload = file.type.startsWith('image/')
+        const isImage = file.type.startsWith('image/') ||
+            /\.(avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$/i.test(file.name)
+        const fileToUpload = isImage
             ? await convertImageToWebp(file)
             : file
         const year = new Date().getFullYear()
