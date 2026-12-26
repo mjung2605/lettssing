@@ -20,7 +20,7 @@
             :key="post.id"
             cols="12" class="pb-8">
                 <v-lazy>
-                    <v-sheet class="d-flex flex-column flex-md-row ga-md-4 justify-center pa-4" color="transparent">
+                    <v-sheet class="d-flex flex-column flex-md-row ga-md-4 justify-center pa-4 pl-0" color="transparent">
                         <v-img cover :src="post.teaser_img" class="article-teaser-img" alt="Bild von Veranstaltungs-Poster"></v-img>
                         <v-container class="d-flex flex-column ga-4 align-start pa-0 pa-md-4">
                             <h2>{{ post.title }}</h2>
