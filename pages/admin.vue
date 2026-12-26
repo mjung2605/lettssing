@@ -35,9 +35,15 @@
         <p class="pt-4">Hi! Das hier ist das "Kontrollzentrum" der Lett's Sing-Webseite. Hier kannst du neue Blog-Artikel erstellen oder alte Artikel aktualisieren oder löschen.</p>
  
 
-        <v-alert v-if="feedback" class="mt-4" :type="feedbackType" role="status">
+        <v-snackbar
+            v-model="feedbackSnackbarOpen"
+            :color="feedbackType"
+            :timeout="5000"
+            location="top"
+            role="status"
+        >
             {{ feedback }}
-        </v-alert>
+        </v-snackbar>
 
         <h2 class="pt-12">Neuen Blog-Artikel erstellen</h2>
         <p class="pt-4">Hier wählst du zunächst einen passenden <b>Titel</b> für den Artikel und schreibst dann in der <b>Beschreibung</b> auf, was passiert ist, was ihr gemacht habt, wie viel Spaß es gemacht hat...
@@ -211,6 +217,12 @@
     const isUpdating = ref(false)
     const feedback = ref('')
     const feedbackType = ref('success')
+    const feedbackSnackbarOpen = computed({
+        get: () => Boolean(feedback.value),
+        set: isOpen => {
+            if (!isOpen) feedback.value = ''
+        }
+    })
 
     const title = ref('')
     const description = ref('')
